@@ -1,5 +1,8 @@
 import argparse
+import json
 import time
+from datetime import datetime
+from pathlib import Path
 
 import cv2
 from ultralytics import YOLO
@@ -60,15 +63,24 @@ def main():
     model = YOLO(args.model)  # downloads the weights the first time
     cap = open_source(args.source)
 
-    prev_time = time.perf_counter()
+    # buffering=1 writes each line immediately, so a crash keeps the log so far
+    log_path = Path("logs") / f"{datetime.now():%Y%m%d-%H%M%S}.jsonl"
+    log_path.parent.mkdir(exist_ok=True)
+    log_file = open(log_path, "w", buffering=1)
+    print(f"logging to {log_path}")
+    frame_number = 0
+
+    start_time = time.perf_counter()
+    prev_time = start_time
     fps = 0.0
 
-    tracker = IoUTracker()
+    tracker = IoUTracker(max_missed=60)
     while True:
         ok, frame = cap.read()
         if not ok:
             print("read failed, stopping")
             break
+        frame_number += 1
 
         start = time.perf_counter()
         result = model(frame, conf=args.conf, device=args.device, verbose=False)[0]
@@ -89,6 +101,23 @@ def main():
             detections.append(((x1, y1, x2, y2), int(cls)))
         tracks = tracker.update(detections=detections)
 
+        confs = result.boxes.conf.tolist()
+        record = {
+            "frame": frame_number,
+            "time_s": round(curr_time - start_time, 3),
+            "inference_ms": round(inference_ms, 1),
+            "fps": round(fps, 1),
+            "detections": [
+                {"class": model.names[cls], "conf": round(conf, 2), "box": box}
+                for (box, cls), conf in zip(detections, confs)
+            ],
+            "tracks": [
+                {"id": track.id, "class": model.names[track.cls], "box": track.box}
+                for track in tracks
+            ],
+        }
+        log_file.write(json.dumps(record) + "\n")
+
         draw_tracks(frame, tracks, model.names)
         cv2.putText(
             frame,
@@ -104,6 +133,7 @@ def main():
         cv2.imshow("frame", frame)
         if cv2.waitKey(1) & 0xFF == ord("q"):
             break
+    log_file.close()
     cap.release()
     cv2.destroyAllWindows()
 
