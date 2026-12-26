@@ -5,18 +5,15 @@ import cv2
 from ultralytics import YOLO
 
 from perception.capture import open_source
+from perception.tracker import IoUTracker
 
 
-def draw_detections(frame, boxes, names):
-    classes = boxes.cls.tolist()
-    bboxes = boxes.xyxy.tolist()
-    confs = boxes.conf.tolist()
+def draw_tracks(frame, tracks, names):
+    lbl_margin = 3
 
-    for bbox, cls, conf in zip(bboxes, classes, confs):
-        class_label = names[int(cls)]
-        label = f"{class_label}: {conf:0.2f}"
-        lbl_margin = 3
-        x1, y1, x2, y2 = (int(v) for v in bbox)
+    for track in tracks:
+        x1, y1, x2, y2 = track.box
+        label = f"{names[track.cls]} #{track.id}"
         cv2.rectangle(
             frame,
             (x1, y1),
@@ -44,7 +41,7 @@ def draw_detections(frame, boxes, names):
         cv2.putText(
             frame,
             label,
-            (x1 + 3, y1 - 3),  # write label to the image
+            (x1 + lbl_margin, y1 - lbl_margin),  # write label to the image
             fontFace=cv2.FONT_HERSHEY_SIMPLEX,
             fontScale=1.0,
             color=(255, 255, 255),
@@ -66,6 +63,7 @@ def main():
     prev_time = time.perf_counter()
     fps = 0.0
 
+    tracker = IoUTracker()
     while True:
         ok, frame = cap.read()
         if not ok:
@@ -81,7 +79,17 @@ def main():
         fps = instant_fps if fps == 0.0 else (0.9 * fps + 0.1 * instant_fps)
         prev_time = curr_time
 
-        draw_detections(frame, result.boxes, model.names)
+        # Tracking
+        classes = result.boxes.cls.tolist()
+        bboxes = result.boxes.xyxy.tolist()
+        detections: list[tuple[tuple[int, int, int, int], int]] = []
+
+        for bbox, cls in zip(bboxes, classes):
+            x1, y1, x2, y2 = (int(v) for v in bbox)
+            detections.append(((x1, y1, x2, y2), int(cls)))
+        tracks = tracker.update(detections=detections)
+
+        draw_tracks(frame, tracks, model.names)
         cv2.putText(
             frame,
             f"Inference: {inference_ms:0.2f} ms | FPS: {fps:0.2f}",
