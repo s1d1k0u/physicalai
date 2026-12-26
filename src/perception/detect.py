@@ -70,6 +70,20 @@ def main():
     print(f"logging to {log_path}")
     frame_number = 0
 
+    video_path = log_path.with_suffix(".mp4")
+    video = cv2.VideoWriter(
+        str(video_path),
+        cv2.VideoWriter_fourcc(*"mp4v"),
+        cap.get(cv2.CAP_PROP_FPS) or 30,  # some cameras report 0
+        (
+            int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)),
+            int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)),
+        ),
+    )
+    if not video.isOpened():
+        raise RuntimeError(f"Failed to open video for writing: {video_path}")
+    print(f"saving video to {video_path}")
+
     start_time = time.perf_counter()
     prev_time = start_time
     fps = 0.0
@@ -130,10 +144,12 @@ def main():
             cv2.LINE_AA,
         )
 
+        video.write(frame)
         cv2.imshow("frame", frame)
         if cv2.waitKey(1) & 0xFF == ord("q"):
             break
     log_file.close()
+    video.release()
     cap.release()
     cv2.destroyAllWindows()
 

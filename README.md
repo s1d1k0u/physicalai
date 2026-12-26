@@ -2,6 +2,8 @@
 
 Detects objects in a webcam or video stream and gives each one an ID that follows it from frame to frame.
 
+![Cars on a highway, each with a box and an ID that stays the same as they move](docs/demo.gif)
+
 Detection uses a pretrained YOLO11 model. The box drawing and the IoU tracker are written from scratch.
 
 ## Run
@@ -17,7 +19,10 @@ uv run pytest
 
 Options for `detect`: `--model yolo11s.pt`, `--conf 0.25`, `--device cpu`. Press `q` to quit.
 
-Every `detect` run writes a log to `logs/<date>-<time>.jsonl`, with one JSON line per frame: timing, raw detections with confidence, and tracks with their IDs.
+Every `detect` run saves two files in `logs/`, named by date and time:
+
+- `.jsonl`: one JSON line per frame, with timing, raw detections with confidence, and tracks with their IDs
+- `.mp4`: the annotated video
 
 ## How it works
 
@@ -64,10 +69,10 @@ Tested on a 324-frame dashcam clip, resized to 1280×676:
 | Frame 261 → 262 | near | 41 px | 0.18 | lost |
 | Frame 261 → 262 | far | 43 px | 0.00 | lost |
 
+- **Camera motion compensation fixes the bumps.** ByteTrack, which predicts motion, lost the same cars as my tracker. BoT-SORT, which also corrects for camera movement, kept both through every bump, but took 31.6 ms per frame instead of 16.7 ms.
+
 ## Known limits
 
 - The tracker doesn't predict motion or compensate for camera movement.
 - Labels can overlap, or run off the top of the frame.
-- The annotated video isn't saved, only the log.
-- Camera motion compensation fixes the bumps. ByteTrack, which predicts motion, lost the same cars as my tracker. BoT-SORT, which also corrects for camera movement, kept both through every bump, but took 31.6 ms per frame instead of 16.7 ms.
-
+- A saved webcam video uses the frame rate the camera reports, so it plays too fast if the camera slowed down in low light. `time_s` in the log has the real timing.
