@@ -30,3 +30,12 @@ explicit = true
 [tool.uv.sources]
 torch = { index = "pytorch-cu126" }
 torchvision = { index = "pytorch-cu126" }
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+# ROS 2's setup.bash puts its Python 3.14 pytest plugins on PYTHONPATH; these two crash here
+addopts = "-p no:launch_testing -p no:launch_ros"
